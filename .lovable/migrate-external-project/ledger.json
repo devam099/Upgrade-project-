@@ -1,0 +1,93 @@
+[
+  {
+    "capability": "code",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "schema",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "records",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "pending",
+    "next_action": "Await existing data and user exports"
+  },
+  {
+    "capability": "auth identities",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "pending",
+    "next_action": "Await existing data and user exports"
+  },
+  {
+    "capability": "authorization",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "partially_verified",
+    "next_action": "Signed-out route protection, OAuth launch, endpoint rejection and tests pass; real Google sign-in and private CRUD await user sign-in, test-user access declined"
+  },
+  {
+    "capability": "uploaded file bytes",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "pending",
+    "next_action": "Artwork recovered and verified; existing journal photos await source export"
+  },
+  {
+    "capability": "external providers",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "configured",
+    "next_action": "Google provider enabled and OAuth launch exercised; user must complete Google account consent"
+  },
+  {
+    "capability": "public endpoints",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "callbacks",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "partially_verified",
+    "next_action": "Signed-out route protection, OAuth launch, endpoint rejection and tests pass; real Google sign-in and private CRUD await user sign-in, test-user access declined"
+  },
+  {
+    "capability": "schedules",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "configured",
+    "next_action": "Publish and verify push delivery with a browser subscription"
+  },
+  {
+    "capability": "secrets",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "configured",
+    "next_action": "Publish and verify push delivery with a browser subscription"
+  },
+  {
+    "capability": "cutover",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "pending",
+    "next_action": "Publish new app; original data and user migration await exports"
+  },
+  {
+    "capability": "verification",
+    "source": "upgrade-project.zip",
+    "outcome": "migrate",
+    "status": "partially_verified",
+    "next_action": "Signed-out route protection, OAuth launch, endpoint rejection and tests pass; real Google sign-in and private CRUD await user sign-in, test-user access declined"
+  }
+]
