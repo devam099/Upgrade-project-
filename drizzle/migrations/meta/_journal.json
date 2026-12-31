@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796872897846,
+      "tag": "0000_import_upgrade_private_workspace",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796873336549,
+      "tag": "0001_notification_delivery_tests",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796905703517,
+      "tag": "0002_multiple_goal_streaks",
+      "breakpoints": true
+    }
+  ]
+}
