@@ -19,13 +19,11 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { getAdminDashboard, adminCommand, type AdminCommand } from "@/lib/admin.functions";
+  getAdminDashboard,
+  adminCommand,
+  type AdminCommand,
+} from "@/lib/admin.functions";
+import { CardForm } from "./admin-card-form";
 import type { Tables } from "@/integrations/supabase/types";
 
 type FeaturedCard = Tables<"featured_cards">;
@@ -252,7 +250,7 @@ export function Admin() {
 
       {tab === "users" && (
         <section className="space-y-8">
-          <div className="grid md:grid-cols-3 gap-5">
+          <div className="grid md:grid-cols-3 lg:grid-cols-5 gap-5">
             <BreakdownCard
               title="Age groups"
               items={data.analytics.byAgeGroup}
@@ -268,6 +266,16 @@ export function Admin() {
               items={data.analytics.byGender}
               total={data.analytics.totalUsers}
             />
+            <BreakdownCard
+              title="Languages"
+              items={data.analytics.byLanguage}
+              total={data.analytics.totalUsers}
+            />
+            <BreakdownCard
+              title="Heard from"
+              items={data.analytics.byHeardFrom}
+              total={data.analytics.totalUsers}
+            />
           </div>
 
           <div className="border border-border bg-card rounded-xl overflow-hidden">
@@ -281,32 +289,52 @@ export function Admin() {
               <table className="w-full text-sm text-left">
                 <thead className="text-xs text-muted-foreground border-b border-border bg-muted/30">
                   <tr>
+                    <th className="px-5 py-3 font-medium">Name</th>
                     <th className="px-5 py-3 font-medium">Email</th>
-                    <th className="px-5 py-3 font-medium">Age group</th>
+                    <th className="px-5 py-3 font-medium">Age</th>
                     <th className="px-5 py-3 font-medium">Country</th>
                     <th className="px-5 py-3 font-medium">Gender</th>
+                    <th className="px-5 py-3 font-medium">Language</th>
+                    <th className="px-5 py-3 font-medium">Heard from</th>
                     <th className="px-5 py-3 font-medium">Last active</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {data.analytics.recentUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-5 py-6 text-center text-muted-foreground">
+                      <td colSpan={8} className="px-5 py-6 text-center text-muted-foreground">
                         No user profiles recorded yet.
                       </td>
                     </tr>
                   ) : (
-                    data.analytics.recentUsers.map((u) => (
-                      <tr key={u.user_id}>
-                        <td className="px-5 py-3">{u.email || "—"}</td>
-                        <td className="px-5 py-3 text-muted-foreground">{u.age_group || "—"}</td>
-                        <td className="px-5 py-3 text-muted-foreground">{u.country || "—"}</td>
-                        <td className="px-5 py-3 text-muted-foreground">{u.gender || "—"}</td>
-                        <td className="px-5 py-3 text-muted-foreground">
-                          {new Date(u.last_seen_at).toLocaleDateString()}
-                        </td>
-                      </tr>
-                    ))
+                    data.analytics.recentUsers.map((u) => {
+                      let ageText = u.age_group || "—";
+                      if (u.birth_date && /^\d{4}-\d{2}-\d{2}$/.test(u.birth_date)) {
+                        const [y, m, d] = u.birth_date.split("-").map(Number);
+                        if (y && m && d) {
+                          const now = new Date();
+                          let age = now.getFullYear() - y;
+                          if (now.getMonth() + 1 - m < 0 || (now.getMonth() + 1 - m === 0 && now.getDate() < d)) {
+                            age -= 1;
+                          }
+                          if (age >= 0 && age <= 120) ageText = `${age}`;
+                        }
+                      }
+                      return (
+                        <tr key={u.user_id}>
+                          <td className="px-5 py-3 font-medium">{u.full_name || "—"}</td>
+                          <td className="px-5 py-3">{u.email || "—"}</td>
+                          <td className="px-5 py-3 text-muted-foreground">{ageText}</td>
+                          <td className="px-5 py-3 text-muted-foreground">{u.country || "—"}</td>
+                          <td className="px-5 py-3 text-muted-foreground">{u.gender || "—"}</td>
+                          <td className="px-5 py-3 text-muted-foreground">{u.language || "—"}</td>
+                          <td className="px-5 py-3 text-muted-foreground">{u.heard_from || "—"}</td>
+                          <td className="px-5 py-3 text-muted-foreground">
+                            {new Date(u.last_seen_at).toLocaleDateString()}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -422,201 +450,5 @@ function BreakdownCard({
         </div>
       )}
     </div>
-  );
-}
-
-function CardForm({
-  initial,
-  busy,
-  onSave,
-  onClose,
-}: {
-  initial?: FeaturedCard | undefined;
-  busy: boolean;
-  onSave: (cmd: AdminCommand) => void;
-  onClose: () => void;
-}) {
-  const [kicker, setKicker] = useState(initial?.kicker ?? "RECOMMENDED READ");
-  const [headlineTop, setHeadlineTop] = useState(initial?.headline_top ?? "");
-  const [headlineBottom, setHeadlineBottom] = useState(initial?.headline_bottom ?? "");
-  const [subtext, setSubtext] = useState(initial?.subtext ?? "");
-  const [imageUrl, setImageUrl] = useState(initial?.image_url ?? "");
-  const [artworkTitle, setArtworkTitle] = useState(initial?.artwork_title ?? "");
-  const [artworkArtist, setArtworkArtist] = useState(initial?.artwork_artist ?? "");
-  const [linkLabel, setLinkLabel] = useState(initial?.link_label ?? "");
-  const [linkUrl, setLinkUrl] = useState(initial?.link_url ?? "");
-  const [isSponsored, setIsSponsored] = useState(initial?.is_sponsored ?? false);
-  const [isActive, setIsActive] = useState(initial?.is_active ?? true);
-
-  return (
-    <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{initial ? "Edit featured card" : "Add featured card / sponsor"}</DialogTitle>
-          <DialogDescription>
-            Paste an image URL, a short hook, and the destination link (article, book, or affiliate URL).
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSave({
-              op: "card.save",
-              ...(initial ? { id: initial.id } : {}),
-              kicker,
-              headline_top: headlineTop,
-              headline_bottom: headlineBottom,
-              subtext,
-              image_url: imageUrl,
-              artwork_title: artworkTitle,
-              artwork_artist: artworkArtist,
-              artwork_source: null,
-              link_label: linkLabel,
-              link_url: linkUrl,
-              is_sponsored: isSponsored,
-              is_active: isActive,
-            });
-          }}
-        >
-          <div>
-            <label className="form-label" htmlFor="fc-kicker">
-              Tag / Kicker
-            </label>
-            <input
-              id="fc-kicker"
-              className="form-field"
-              required
-              value={kicker}
-              onChange={(e) => setKicker(e.target.value)}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="form-label" htmlFor="fc-top">
-                Headline line 1
-              </label>
-              <input
-                id="fc-top"
-                className="form-field"
-                required
-                placeholder="e.g. Read Harry Potter"
-                value={headlineTop}
-                onChange={(e) => setHeadlineTop(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="form-label" htmlFor="fc-bottom">
-                Headline line 2
-              </label>
-              <input
-                id="fc-bottom"
-                className="form-field"
-                placeholder="e.g. Spark your imagination."
-                value={headlineBottom}
-                onChange={(e) => setHeadlineBottom(e.target.value)}
-              />
-            </div>
-          </div>
-          <div>
-            <label className="form-label" htmlFor="fc-sub">
-              Short description
-            </label>
-            <input
-              id="fc-sub"
-              className="form-field"
-              placeholder="Why should they click?"
-              value={subtext}
-              onChange={(e) => setSubtext(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="form-label" htmlFor="fc-img">
-              Poster image URL (or /export-assets/...)
-            </label>
-            <input
-              id="fc-img"
-              className="form-field"
-              required
-              placeholder="https://..."
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="form-label" htmlFor="fc-art">
-                Poster credit (optional)
-              </label>
-              <input
-                id="fc-art"
-                className="form-field"
-                value={artworkTitle}
-                onChange={(e) => setArtworkTitle(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="form-label" htmlFor="fc-artist">
-                Author / Artist (optional)
-              </label>
-              <input
-                id="fc-artist"
-                className="form-field"
-                value={artworkArtist}
-                onChange={(e) => setArtworkArtist(e.target.value)}
-              />
-            </div>
-          </div>
-          <div>
-            <label className="form-label" htmlFor="fc-label">
-              Link button text
-            </label>
-            <input
-              id="fc-label"
-              className="form-field"
-              required
-              placeholder="e.g. Harry Potter Box Set · Amazon"
-              value={linkLabel}
-              onChange={(e) => setLinkLabel(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="form-label" htmlFor="fc-url">
-              Destination URL (article or affiliate link)
-            </label>
-            <input
-              id="fc-url"
-              type="url"
-              className="form-field"
-              required
-              placeholder="https://..."
-              value={linkUrl}
-              onChange={(e) => setLinkUrl(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-wrap gap-6 pt-1">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={isSponsored}
-                onChange={(e) => setIsSponsored(e.target.checked)}
-              />
-              Sponsored / Partner badge
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-              />
-              Active in rotation
-            </label>
-          </div>
-          <Button className="w-full" disabled={busy}>
-            {busy ? "Saving..." : "Save card"}
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

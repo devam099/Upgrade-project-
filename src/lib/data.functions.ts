@@ -81,12 +81,13 @@ export const getBundle = createServerFn({ method: "POST" })
     };
   });
 const command = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("goalStreak.save"), id: id.optional(), title, habit_id: id.nullable() }),
+  z.object({ op: z.literal("goalStreak.save"), id: id.optional(), create: z.boolean().optional(), title, habit_id: id.nullable() }),
   z.object({ op: z.literal("goalStreak.delete"), id }),
   z.object({ op: z.literal("goalStreak.check"), id, date, done: z.boolean() }),
   z.object({ op: z.literal("habit.check"), id, date, done: z.boolean() }),
   z.object({
     op: z.literal("task.add"),
+    id: id.optional(),
     title,
     date,
     target_id: id.nullable(),
@@ -99,6 +100,7 @@ const command = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("target.save"),
     id: id.optional(),
+    create: z.boolean().optional(),
     title,
     goal: amount,
     unit: z.string().max(40),
@@ -107,6 +109,7 @@ const command = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("habit.save"),
     id: id.optional(),
+    create: z.boolean().optional(),
     title,
     weekdays: z.array(z.number().int().min(0).max(6)).min(1),
     start_date: date,
@@ -118,6 +121,7 @@ const command = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("journal.save"),
     id: id.optional(),
+    create: z.boolean().optional(),
     title: z.string().max(300),
     body: z.string().max(100000),
     entry_date: date,
@@ -140,9 +144,15 @@ export const saveCommand = createServerFn({ method: "POST" })
     switch (d.op) {
       case "goalStreak.save": {
         const values = { title: d.title, habit_id: d.habit_id };
-        result = d.id
-          ? await db.from("goal_streaks").update(values).eq("id", d.id)
-          : await db.from("goal_streaks").insert({ ...values, user_id: c.userId });
+        result =
+          d.id && !d.create
+            ? await db.from("goal_streaks").update(values).eq("id", d.id)
+            : await db
+                .from("goal_streaks")
+                .upsert(
+                  { ...values, ...(d.id ? { id: d.id } : {}), user_id: c.userId },
+                  { onConflict: "id", ignoreDuplicates: true },
+                );
         break;
       }
       case "goalStreak.delete":
@@ -187,14 +197,18 @@ export const saveCommand = createServerFn({ method: "POST" })
       case "task.add":
         result = await db
           .from("tasks")
-          .insert({
-            user_id: c.userId,
-            title: d.title,
-            date: d.date,
-            target_id: d.target_id,
-            amount: d.amount,
-            app_url: d.app_url,
-          });
+          .upsert(
+            {
+              ...(d.id ? { id: d.id } : {}),
+              user_id: c.userId,
+              title: d.title,
+              date: d.date,
+              target_id: d.target_id,
+              amount: d.amount,
+              app_url: d.app_url,
+            },
+            { onConflict: "id", ignoreDuplicates: true },
+          );
         break;
       case "task.toggle":
         result = await db.from("tasks").update({ done: d.done }).eq("id", d.id);
@@ -210,9 +224,15 @@ export const saveCommand = createServerFn({ method: "POST" })
         break;
       case "target.save": {
         const v = { title: d.title, goal: d.goal, unit: d.unit };
-        result = d.id
-          ? await db.from("weekly_targets").update(v).eq("id", d.id)
-          : await db.from("weekly_targets").insert({ ...v, user_id: c.userId });
+        result =
+          d.id && !d.create
+            ? await db.from("weekly_targets").update(v).eq("id", d.id)
+            : await db
+                .from("weekly_targets")
+                .upsert(
+                  { ...v, ...(d.id ? { id: d.id } : {}), user_id: c.userId },
+                  { onConflict: "id", ignoreDuplicates: true },
+                );
         break;
       }
       case "target.delete":
@@ -229,9 +249,15 @@ export const saveCommand = createServerFn({ method: "POST" })
           target_id: d.target_id,
           amount: d.amount,
         };
-        result = d.id
-          ? await db.from("habits").update(v).eq("id", d.id)
-          : await db.from("habits").insert({ ...v, user_id: c.userId });
+        result =
+          d.id && !d.create
+            ? await db.from("habits").update(v).eq("id", d.id)
+            : await db
+                .from("habits")
+                .upsert(
+                  { ...v, ...(d.id ? { id: d.id } : {}), user_id: c.userId },
+                  { onConflict: "id", ignoreDuplicates: true },
+                );
         break;
       }
       case "habit.delete":
@@ -241,9 +267,15 @@ export const saveCommand = createServerFn({ method: "POST" })
         if (d.photos.some((p) => !p.startsWith(`${c.userId}/`)))
           throw new Error("Photo does not belong to you.");
         const v = { title: d.title, body: d.body, entry_date: d.entry_date, photos: d.photos };
-        result = d.id
-          ? await db.from("journal_entries").update(v).eq("id", d.id)
-          : await db.from("journal_entries").insert({ ...v, user_id: c.userId });
+        result =
+          d.id && !d.create
+            ? await db.from("journal_entries").update(v).eq("id", d.id)
+            : await db
+                .from("journal_entries")
+                .upsert(
+                  { ...v, ...(d.id ? { id: d.id } : {}), user_id: c.userId },
+                  { onConflict: "id", ignoreDuplicates: true },
+                );
         break;
       }
       case "journal.delete": {

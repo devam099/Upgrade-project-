@@ -423,30 +423,48 @@ export type Database = {
       user_profiles: {
         Row: {
           age_group: string
+          avatar_url: string
+          birth_date: string | null
           country: string
           created_at: string
           email: string
+          full_name: string
           gender: string
+          heard_from: string
+          language: string
           last_seen_at: string
+          onboarding_completed: boolean
           user_id: string
         }
         ComputedFields: never
         Insert: {
           age_group?: string
+          avatar_url?: string
+          birth_date?: string | null
           country?: string
           created_at?: string
           email?: string
+          full_name?: string
           gender?: string
+          heard_from?: string
+          language?: string
           last_seen_at?: string
+          onboarding_completed?: boolean
           user_id?: string
         }
         Update: {
           age_group?: string
+          avatar_url?: string
+          birth_date?: string | null
           country?: string
           created_at?: string
           email?: string
+          full_name?: string
           gender?: string
+          heard_from?: string
+          language?: string
           last_seen_at?: string
+          onboarding_completed?: boolean
           user_id?: string
         }
         Relationships: []

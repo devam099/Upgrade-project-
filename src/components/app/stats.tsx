@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
-import { ChevronLeft, ChevronRight, TrendingUp, Target, CheckCheck, Repeat2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, TrendingUp, Target, CheckCheck, Repeat2, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useBundle } from "@/lib/store";
 import {
@@ -14,6 +15,7 @@ import {
   habitScheduledOn,
 } from "@/lib/upgrade";
 import { Progress } from "./dashboard";
+import { ProgressReportModal } from "./progress-report-modal";
 export function Stats({
   period,
   anchor,
@@ -24,6 +26,7 @@ export function Stats({
   onChange: (period: string, anchor: string) => void;
 }) {
   const data = useBundle();
+  const [reportOpen, setReportOpen] = useState(false);
   const monthly = period === "month";
   const [s, e] = monthly ? monthRange(anchor) : weekRange(anchor);
   const days = daysBetween(s, e);
@@ -70,21 +73,27 @@ export function Stats({
           </h1>
           <p className="text-muted-foreground mt-2">Take a step back. See how far you’ve come.</p>
         </div>
-        <div className="flex bg-secondary p-1 rounded-md">
-          <Button
-            size="sm"
-            variant={monthly ? "ghost" : "outline"}
-            onClick={() => onChange("week", anchor)}
-          >
-            Week
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setReportOpen(true)}>
+            <Share2 size={14} />
+            Share Report
           </Button>
-          <Button
-            size="sm"
-            variant={monthly ? "outline" : "ghost"}
-            onClick={() => onChange("month", anchor)}
-          >
-            Month
-          </Button>
+          <div className="flex bg-secondary p-1 rounded-md">
+            <Button
+              size="sm"
+              variant={monthly ? "ghost" : "outline"}
+              onClick={() => onChange("week", anchor)}
+            >
+              Week
+            </Button>
+            <Button
+              size="sm"
+              variant={monthly ? "outline" : "ghost"}
+              onClick={() => onChange("month", anchor)}
+            >
+              Month
+            </Button>
+          </div>
         </div>
       </div>
       <div className="flex justify-between items-center mb-6">
@@ -217,6 +226,13 @@ export function Stats({
           )}
         </section>
       </div>
+      <ProgressReportModal
+        open={reportOpen}
+        kind={monthly ? "month" : "week"}
+        anchor={anchor}
+        onKindChange={(next) => onChange(next, anchor)}
+        onClose={() => setReportOpen(false)}
+      />
     </main>
   );
 }

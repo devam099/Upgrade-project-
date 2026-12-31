@@ -1,6 +1,11 @@
 import { buildPushPayload, type PushSubscription } from "@block65/webcrypto-web-push";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { reminderDue } from "./reminder-rules";
+import {
+  endOfDayReminderDue,
+  reminderDue,
+  taskReminderContent,
+  twelveHourCheckinDue,
+} from "./reminder-rules";
 
 type Keys = { publicKey: string; privateKey: string };
 const b64 = (u: ArrayBuffer) =>
@@ -71,22 +76,17 @@ export async function sendDueReminders(): Promise<{ sent: number }> {
   const now = Date.now();
   const tasks = await supabaseAdmin
     .from("tasks")
-    .select("id,user_id,title,done,date,created_at,last_reminded_at,app_url")
+    .select("id,user_id,title,done,carried,date,created_at,last_reminded_at,app_url")
     .in("user_id", users)
     .eq("done", false)
     .lte("date", today)
     .limit(5000);
   if (tasks.error) throw new Error(tasks.error.message);
   let sent = 0;
-  for (const t of tasks.data) {
-    if (!reminderDue(t, today, now, t.last_reminded_at ? Date.parse(t.last_reminded_at) : null))
-      continue;
-    const body = JSON.stringify({
-      title: "Upgrade",
-      body: `Time for ${t.title}`,
-      url: t.app_url ?? "/dashboard",
-    });
-    for (const s of subs.data.filter((x) => x.user_id === t.user_id)) {
+  async function pushToUser(userId: string, payload: { title: string; body: string; url: string }) {
+    const body = JSON.stringify(payload);
+    let delivered = 0;
+    for (const s of subs.data!.filter((x) => x.user_id === userId)) {
       const sub: PushSubscription = {
         endpoint: s.endpoint,
         expirationTime: null,
@@ -99,16 +99,59 @@ export async function sendDueReminders(): Promise<{ sent: number }> {
         );
         if (res.status === 404 || res.status === 410)
           await supabaseAdmin.from("push_subscriptions").delete().eq("id", s.id);
-        else if (res.ok) sent++;
+        else if (res.ok) delivered++;
         else console.error("push failed", res.status);
       } catch (e) {
         console.error("push error", e);
       }
     }
+    return delivered;
+  }
+
+  for (const t of tasks.data) {
+    if (!reminderDue(t, today, now, t.last_reminded_at ? Date.parse(t.last_reminded_at) : null))
+      continue;
+    const content = taskReminderContent(t, today);
+    sent += await pushToUser(t.user_id, {
+      title: content.title,
+      body: content.body,
+      url: t.app_url ?? "/dashboard",
+    });
     await supabaseAdmin
       .from("tasks")
       .update({ last_reminded_at: new Date(now).toISOString() })
       .eq("id", t.id);
+  }
+
+  const nowDate = new Date(now);
+  for (const userId of users) {
+    const userSubs = subs.data.filter((x) => x.user_id === userId);
+    const latestUpdateMs = Math.max(...userSubs.map((x) => Date.parse(x.updated_at) || 0));
+    const lastDay = latestUpdateMs ? new Date(latestUpdateMs).toISOString().slice(0, 10) : null;
+    const eodDue = endOfDayReminderDue(nowDate, lastDay, today);
+    const checkinDue = twelveHourCheckinDue(now, latestUpdateMs || null);
+    if (!eodDue && !checkinDue) continue;
+
+    const userPendingToday = tasks.data.filter((t) => t.user_id === userId && t.date === today).length;
+    const payload = eodDue
+      ? {
+          title: "Upgrade · End-of-day check-in",
+          body:
+            userPendingToday > 0
+              ? `End of day: you still have ${userPendingToday} task${userPendingToday === 1 ? "" : "s"} today. Log in and tick off what you finished!`
+              : "End of day check-in: log in and tick off any tasks you completed today.",
+          url: "/dashboard",
+        }
+      : {
+          title: "Upgrade · 12-hour check-in",
+          body: "Time for a quick check-in: add today's tasks or mark off what you've completed!",
+          url: "/dashboard",
+        };
+    sent += await pushToUser(userId, payload);
+    await supabaseAdmin
+      .from("push_subscriptions")
+      .update({ updated_at: nowDate.toISOString() })
+      .eq("user_id", userId);
   }
   return { sent };
 }

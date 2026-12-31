@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
 
 const id = z.string().uuid();
 const httpUrl = z
@@ -16,13 +18,14 @@ const imageOrPath = z
   .refine((x) => /^https?:\/\//.test(x) || x.startsWith("/"), "Must be an image URL or /path");
 
 async function resolveAdminRole(
-  supabase: Parameters<Parameters<typeof createServerFn>[0] extends never ? never : never> extends never
-    ? any
-    : never,
+  supabase: SupabaseClient<Database>,
   claims: Record<string, unknown>,
 ): Promise<"owner" | "admin"> {
   const email = typeof claims["email"] === "string" ? claims["email"].trim().toLowerCase() : "";
-  if (!email) throw new Error("Forbidden: Verified email required for admin access.");
+  const verified = claims["email_verified"];
+  if (!email || verified === false) {
+    throw new Error("Forbidden: Verified email required for admin access.");
+  }
   const { data, error } = await supabase
     .from("app_roles")
     .select("role")
@@ -35,16 +38,143 @@ async function resolveAdminRole(
   return data.role;
 }
 
-function countBy(values: string[]) {
+function countBy(values: Array<string | null | undefined>) {
   const counts = new Map<string, number>();
   for (const raw of values) {
-    const label = raw.trim() || "Not specified";
+    const label = (raw ?? "").trim() || "Not specified";
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   return Array.from(counts.entries())
     .map(([label, count]) => ({ label, count }))
-    .sort((a, b) => b.count - a.count);
+    .toSorted((a, b) => b.count - a.count);
 }
+
+function isBlockedHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  if (
+    h === "localhost" ||
+    h.endsWith(".localhost") ||
+    h.endsWith(".local") ||
+    h === "127.0.0.1" ||
+    h === "::1" ||
+    h === "0.0.0.0"
+  ) {
+    return true;
+  }
+  if (h.startsWith("10.") || h.startsWith("192.168.") || h.startsWith("169.254.")) return true;
+  const m172 = h.match(/^172\.(\d+)\./);
+  if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+  return false;
+}
+
+function decodeHtml(text: string): string {
+  return text
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/gi, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractMeta(html: string, keys: string[]): string {
+  const metas = html.match(/<meta\s+[^>]*>/gi) ?? [];
+  for (const tag of metas) {
+    const attrs: Record<string, string> = {};
+    const re = /([a-zA-Z0-9_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(tag)) !== null) {
+      const k = m[1]?.toLowerCase();
+      const v = m[2] ?? m[3] ?? m[4] ?? "";
+      if (k) attrs[k] = v;
+    }
+    const prop = (attrs["property"] ?? attrs["name"] ?? "").toLowerCase();
+    if (keys.includes(prop) && attrs["content"]) {
+      return decodeHtml(attrs["content"]);
+    }
+  }
+  return "";
+}
+
+function splitHeadline(title: string): { top: string; bottom: string } {
+  const clean = title.trim();
+  if (clean.length <= 32) return { top: clean, bottom: "" };
+  const words = clean.split(/\s+/);
+  const mid = Math.ceil(words.length / 2);
+  return {
+    top: words.slice(0, mid).join(" ").slice(0, 120),
+    bottom: words.slice(mid).join(" ").slice(0, 120),
+  };
+}
+
+export const fetchLinkPreview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ url: httpUrl }).parse(d))
+  .handler(async ({ data, context }) => {
+    await resolveAdminRole(context.supabase, context.claims);
+    const parsed = new URL(data.url);
+    if (isBlockedHost(parsed.hostname)) {
+      throw new Error("Local or private URLs are not allowed.");
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    let res: Response;
+    try {
+      res = await fetch(parsed.toString(), {
+        signal: controller.signal,
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; UpgradeBot/1.0)",
+          Accept: "text/html,application/xhtml+xml",
+        },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) throw new Error(`Could not fetch link (HTTP ${res.status}).`);
+
+    const html = (await res.text()).slice(0, 250_000);
+    const finalUrl = res.url || parsed.toString();
+    const host = new URL(finalUrl).hostname.replace(/^www\./, "");
+
+    const titleTag = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
+    const rawTitle =
+      extractMeta(html, ["og:title", "twitter:title"]) || decodeHtml(titleTag) || host;
+    const rawDesc = extractMeta(html, ["og:description", "twitter:description", "description"]);
+    const rawImg = extractMeta(html, ["og:image", "twitter:image", "twitter:image:src"]);
+    const siteName = extractMeta(html, ["og:site_name"]) || host;
+    const author = extractMeta(html, ["author", "article:author"]);
+
+    let resolvedImg = "/export-assets/socrates.jpg";
+    if (rawImg) {
+      try {
+        resolvedImg = new URL(rawImg, finalUrl).toString();
+      } catch {
+        // Keep fallback image
+      }
+    }
+
+    const { top, bottom } = splitHeadline(rawTitle);
+    const subtext = rawDesc.slice(0, 220);
+    const linkLabel =
+      siteName && !rawTitle.toLowerCase().includes(siteName.toLowerCase())
+        ? `${rawTitle} · ${siteName}`.slice(0, 160)
+        : rawTitle.slice(0, 160);
+
+    return {
+      kicker: siteName.toUpperCase().slice(0, 80) || "FEATURED READ",
+      headline_top: top,
+      headline_bottom: bottom,
+      subtext,
+      image_url: resolvedImg,
+      artwork_title: siteName.slice(0, 120),
+      artwork_artist: author.slice(0, 120),
+      link_label: linkLabel,
+      link_url: finalUrl,
+    };
+  });
 
 export const getMyRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -62,44 +192,122 @@ export const getMyRole = createServerFn({ method: "POST" })
     if (error || (data?.role !== "owner" && data?.role !== "admin")) {
       return { role: null as "owner" | "admin" | null };
     }
-    return { role: data.role as "owner" | "admin" };
+    return { role: data.role };
   });
+
+function ageFromBirthDate(birthDate?: string | null): number | null {
+  if (!birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return null;
+  const [y, m, d] = birthDate.split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const now = new Date();
+  let age = now.getFullYear() - y;
+  const monthDiff = now.getMonth() + 1 - m;
+  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < d)) age -= 1;
+  return age >= 0 && age <= 120 ? age : null;
+}
+
+function bucketAgeGroup(birthDate?: string | null, fallbackGroup = ""): string {
+  const age = ageFromBirthDate(birthDate);
+  if (age === null) return fallbackGroup;
+  if (age < 18) return "Under 18";
+  if (age <= 24) return "18-24";
+  if (age <= 34) return "25-34";
+  if (age <= 44) return "35-44";
+  return "45+";
+}
 
 export const getMyProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase
       .from("user_profiles")
-      .select("age_group, country, gender")
+      .select(
+        "full_name, age_group, birth_date, avatar_url, country, gender, language, heard_from, onboarding_completed",
+      )
       .eq("user_id", context.userId)
       .maybeSingle();
-    if (error) return { age_group: "", country: "", gender: "" };
+    if (error) {
+      return {
+        full_name: "",
+        age_group: "",
+        birth_date: "",
+        avatar_url: "",
+        country: "",
+        gender: "",
+        language: "en",
+        heard_from: "",
+        onboarding_completed: true,
+      };
+    }
     return {
+      full_name: data?.full_name ?? "",
       age_group: data?.age_group ?? "",
+      birth_date: data?.birth_date ?? "",
+      avatar_url: data?.avatar_url ?? "",
       country: data?.country ?? "",
       gender: data?.gender ?? "",
+      language: data?.language ?? "en",
+      heard_from: data?.heard_from ?? "",
+      onboarding_completed: data?.onboarding_completed ?? false,
     };
   });
 
 const profileInput = z.object({
-  age_group: z.string().trim().max(40),
+  full_name: z.string().trim().max(100),
+  birth_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal("")),
+  avatar_url: z
+    .string()
+    .max(350_000)
+    .refine(
+      (x) =>
+        x === "" ||
+        x.startsWith("data:image/jpeg;base64,") ||
+        x.startsWith("data:image/png;base64,") ||
+        x.startsWith("data:image/webp;base64,") ||
+        x.startsWith("https://"),
+      "Invalid avatar format",
+    )
+    .optional(),
   country: z.string().trim().max(80),
   gender: z.string().trim().max(40),
+  language: z.enum(["en", "zh", "hi", "es"]),
+  heard_from: z.string().trim().max(40),
+  onboarding_completed: z.boolean().optional(),
 });
 
 export const saveMyProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => profileInput.parse(d))
   .handler(async ({ data, context }) => {
+    if (data.onboarding_completed) {
+      if (
+        !data.full_name.trim() ||
+        !data.gender.trim() ||
+        !data.birth_date.trim() ||
+        !data.country.trim() ||
+        !data.heard_from.trim()
+      ) {
+        throw new Error("Please complete all required profile fields.");
+      }
+    }
+    const derivedAgeGroup = bucketAgeGroup(data.birth_date);
     const email =
       typeof context.claims["email"] === "string" ? context.claims["email"].trim() : "";
     const { error } = await context.supabase.from("user_profiles").upsert(
       {
         user_id: context.userId,
         email,
-        age_group: data.age_group,
+        full_name: data.full_name,
+        birth_date: data.birth_date || null,
+        age_group: derivedAgeGroup,
+        ...(data.avatar_url !== undefined ? { avatar_url: data.avatar_url } : {}),
         country: data.country,
         gender: data.gender,
+        language: data.language,
+        heard_from: data.heard_from,
+        ...(data.onboarding_completed !== undefined
+          ? { onboarding_completed: data.onboarding_completed }
+          : {}),
         last_seen_at: new Date().toISOString(),
       },
       { onConflict: "user_id" },
@@ -138,9 +346,11 @@ export const getAdminDashboard = createServerFn({ method: "POST" })
       analytics: {
         totalUsers: profiles.length,
         activeLast7Days,
-        byAgeGroup: countBy(profiles.map((p) => p.age_group)),
+        byAgeGroup: countBy(profiles.map((p) => bucketAgeGroup(p.birth_date, p.age_group))),
         byCountry: countBy(profiles.map((p) => p.country)),
         byGender: countBy(profiles.map((p) => p.gender)),
+        byLanguage: countBy(profiles.map((p) => p.language)),
+        byHeardFrom: countBy(profiles.map((p) => p.heard_from)),
         recentUsers: profiles.slice(0, 50),
       },
     };

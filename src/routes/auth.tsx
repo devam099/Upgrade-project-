@@ -235,9 +235,14 @@ function Auth() {
             {mode === "forgot" ? "Back to sign in" : "Forgot password?"}
           </Button>
         </div>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground border-t border-border pt-6 mt-8">
-          <ShieldCheck size={16} className="text-success" />
-          Only you can access your tasks and journal.
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground border-t border-border pt-6 mt-8">
+          <span className="flex items-center gap-2">
+            <ShieldCheck size={16} className="text-success" />
+            Only you can access your tasks and journal.
+          </span>
+          <Link to="/privacy" className="underline hover:text-foreground shrink-0">
+            Privacy Policy
+          </Link>
         </div>
       </div>
     </main>

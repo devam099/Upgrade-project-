@@ -1,13 +1,12 @@
 import { useState, useEffect } from "react";
-import { Bell, Image, ShieldCheck, LockKeyhole, Mail } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Bell, Check, Image, LifeBuoy, Mail, Music, Palette, ShieldCheck } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { useSession } from "./session";
-import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { getPushKey, savePushSubscription, removePushSubscription } from "@/lib/push.functions";
-import { getMyProfile, saveMyProfile } from "@/lib/admin.functions";
+import { getFocusMusicEnabled, setFocusMusicEnabled } from "@/lib/focus-audio";
+import { applyThemePalette, getSavedPaletteId, THEME_PALETTES } from "@/lib/theme";
 import { NotificationTestFlow } from "./notification-test-flow";
 function keyBytes(k: string) {
   const b = atob(k.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (k.length % 4)) % 4));
@@ -17,29 +16,17 @@ export function Settings() {
   const { user } = useSession();
   const [reminders, setReminders] = useState(false);
   const [rotation, setRotation] = useState(true);
-  const [current, setCurrent] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [ageGroup, setAgeGroup] = useState("");
-  const [country, setCountry] = useState("");
-  const [gender, setGender] = useState("");
-  const [savingProfile, setSavingProfile] = useState(false);
+  const [focusMusic, setFocusMusic] = useState(true);
+  const [paletteId, setPaletteId] = useState("meadow-green");
   const pushKey = useServerFn(getPushKey);
   const savePush = useServerFn(savePushSubscription);
   const removePush = useServerFn(removePushSubscription);
-  const fetchProfile = useServerFn(getMyProfile);
-  const updateProfile = useServerFn(saveMyProfile);
   useEffect(() => {
     setReminders(localStorage.getItem("upgrade-reminders") === "true");
     setRotation(localStorage.getItem("upgrade-background-pause") !== "true");
-    void fetchProfile()
-      .then((p) => {
-        setAgeGroup(p.age_group);
-        setCountry(p.country);
-        setGender(p.gender);
-      })
-      .catch(() => {});
-  }, [fetchProfile]);
+    setFocusMusic(getFocusMusicEnabled());
+    setPaletteId(getSavedPaletteId());
+  }, []);
   async function enable(v: boolean) {
     if (v) {
       if (!("Notification" in window)) {
@@ -142,7 +129,7 @@ export function Settings() {
                 Rotating artwork
               </h2>
               <p className="text-xs text-muted-foreground mt-2">
-                A new background every 30 minutes.
+                A new background every 30 seconds and on every visit.
               </p>
             </div>
             <Switch
@@ -155,134 +142,81 @@ export function Settings() {
             />
           </div>
         </section>
-        <section>
-          <h2 className="section-title mb-5">
-            <LockKeyhole size={17} className="text-success" />
-            Change password
-          </h2>
-          <form
-            className="space-y-4 max-w-sm"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              const { error } = await supabase.auth.updateUser({
-                password,
-                current_password: current,
-              });
-              setBusy(false);
-              if (error) toast.error(error.message);
-              else {
-                toast.success("Password updated.");
-                setCurrent("");
-                setPassword("");
-              }
-            }}
-          >
+        <section className="border-b border-border pb-7 mb-7">
+          <div className="flex justify-between items-center gap-6">
             <div>
-              <label htmlFor="current-password" className="form-label">
-                Current password
-              </label>
-              <input
-                id="current-password"
-                type="password"
-                autoComplete="current-password"
-                className="form-field"
-                required
-                value={current}
-                onChange={(e) => setCurrent(e.target.value)}
-              />
+              <h2 className="text-sm font-semibold flex gap-2 items-center">
+                <Music size={17} className="text-success" />
+                Focus music
+              </h2>
+              <p className="text-xs text-muted-foreground mt-2">
+                Calm, ad-free instrumental &amp; ambient sounds with no lyrics.
+              </p>
             </div>
-            <div>
-              <label htmlFor="change-password" className="form-label">
-                New password
-              </label>
-              <input
-                id="change-password"
-                type="password"
-                autoComplete="new-password"
-                minLength={6}
-                className="form-field"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            <Button disabled={busy}>Update password</Button>
-          </form>
+            <Switch
+              aria-label="Focus music"
+              checked={focusMusic}
+              onCheckedChange={(v) => {
+                setFocusMusic(v);
+                setFocusMusicEnabled(v);
+              }}
+            />
+          </div>
         </section>
-        <section className="py-6 border-b border-border">
-          <h2 className="font-semibold">About you (optional)</h2>
-          <p className="text-xs text-muted-foreground mt-1 mb-4">
-            Helps us understand who uses Upgrade and improve recommendations.
+        <section className="border-b border-border pb-7 mb-7">
+          <div className="mb-4">
+            <h2 className="text-sm font-semibold flex gap-2 items-center">
+              <Palette size={17} className="text-success" />
+              Customize app
+            </h2>
+            <p className="text-xs text-muted-foreground mt-2">
+              Choose a 2-color palette for your workspace.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+            {THEME_PALETTES.map((p) => {
+              const active = paletteId === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setPaletteId(p.id);
+                    applyThemePalette(p.id);
+                    toast.success(`Theme changed to ${p.name}`);
+                  }}
+                  className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
+                    active
+                      ? "border-success bg-accent/60 ring-1 ring-success"
+                      : "border-border bg-card hover:bg-muted/50"
+                  }`}
+                >
+                  <span className="flex shrink-0 rounded-full overflow-hidden border border-border size-7">
+                    <span className="w-1/2 h-full" style={{ backgroundColor: p.swatchA }} />
+                    <span className="w-1/2 h-full" style={{ backgroundColor: p.swatchB }} />
+                  </span>
+                  <span className="min-w-0 flex-1 text-xs font-medium truncate">{p.name}</span>
+                  {active && <Check size={14} className="text-success shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+        <section>
+          <h2 className="text-sm font-semibold flex gap-2 items-center">
+            <LifeBuoy size={17} className="text-success" />
+            Help &amp; Support
+          </h2>
+          <p className="text-xs text-muted-foreground mt-2 mb-4">
+            Questions, feedback, or need assistance? Reach out to our support team anytime.
           </p>
-          <form
-            className="space-y-4 max-w-sm"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setSavingProfile(true);
-              try {
-                await updateProfile({
-                  data: { age_group: ageGroup, country, gender },
-                });
-                toast.success("Profile saved.");
-              } catch (err) {
-                toast.error(err instanceof Error ? err.message : "Could not save profile.");
-              } finally {
-                setSavingProfile(false);
-              }
-            }}
+          <a
+            href="mailto:upgradehelpsupport@gmail.com"
+            className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3.5 py-2 text-xs font-medium hover:bg-accent/60 transition-colors"
           >
-            <div>
-              <label htmlFor="profile-age" className="form-label">
-                Age group
-              </label>
-              <select
-                id="profile-age"
-                className="form-field"
-                value={ageGroup}
-                onChange={(e) => setAgeGroup(e.target.value)}
-              >
-                <option value="">Prefer not to say</option>
-                <option value="Under 18">Under 18</option>
-                <option value="18-24">18-24</option>
-                <option value="25-34">25-34</option>
-                <option value="35-44">35-44</option>
-                <option value="45+">45+</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="profile-country" className="form-label">
-                Country
-              </label>
-              <input
-                id="profile-country"
-                className="form-field"
-                placeholder="e.g. India, United States"
-                maxLength={80}
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor="profile-gender" className="form-label">
-                Gender
-              </label>
-              <select
-                id="profile-gender"
-                className="form-field"
-                value={gender}
-                onChange={(e) => setGender(e.target.value)}
-              >
-                <option value="">Prefer not to say</option>
-                <option value="Female">Female</option>
-                <option value="Male">Male</option>
-                <option value="Non-binary">Non-binary</option>
-              </select>
-            </div>
-            <Button disabled={savingProfile}>
-              {savingProfile ? "Saving..." : "Save profile"}
-            </Button>
-          </form>
+            <Mail size={14} className="text-success" />
+            upgradehelpsupport@gmail.com
+          </a>
         </section>
         <p className="text-xs text-muted-foreground flex gap-2 mt-9 items-center">
           <ShieldCheck size={15} />
