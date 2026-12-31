@@ -411,7 +411,18 @@ export function useSave() {
         q.setQueryData(ctx.key, ctx.previous);
         void writeCachedBundle(ctx.previous);
       }
-      toast.error(e.message);
+      const msg = e instanceof Error ? e.message : "";
+      const isInternal =
+        !msg ||
+        msg.includes("SUPABASE") ||
+        msg.includes("Lovable") ||
+        msg.includes("environment variable") ||
+        msg.includes("schema cache");
+      toast.error(
+        isInternal
+          ? "We are working on this — soon it will be solved. Please try again later."
+          : msg,
+      );
     },
     onSettled: (result) => {
       if (result?.queued) {

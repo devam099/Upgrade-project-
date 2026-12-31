@@ -226,6 +226,16 @@ export function getSavedPaletteId(): string {
   return localStorage.getItem(STORAGE_KEY) || "meadow-green";
 }
 
+function updateThemeColorMeta(color: string) {
+  let meta = document.querySelector('meta[name="theme-color"]');
+  if (!(meta instanceof HTMLMetaElement)) {
+    meta = document.createElement("meta");
+    meta.setAttribute("name", "theme-color");
+    document.head.append(meta);
+  }
+  meta.setAttribute("content", color);
+}
+
 export function applyThemePalette(paletteId: string) {
   if (typeof document === "undefined") return;
   const palette = THEME_PALETTES.find((p) => p.id === paletteId) ?? THEME_PALETTES[0]!;
@@ -233,5 +243,6 @@ export function applyThemePalette(paletteId: string) {
   for (const [key, val] of Object.entries(palette.vars)) {
     root.style.setProperty(key, val);
   }
+  updateThemeColorMeta(palette.swatchA);
   localStorage.setItem(STORAGE_KEY, palette.id);
 }

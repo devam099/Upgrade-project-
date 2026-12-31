@@ -15,6 +15,7 @@ import { SessionProvider } from "@/components/app/session";
 import { Shell } from "@/components/app/shell";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { applyThemePalette, getSavedPaletteId } from "../lib/theme";
 
 function NotFoundComponent() {
   return (
@@ -126,6 +127,10 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    applyThemePalette(getSavedPaletteId());
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

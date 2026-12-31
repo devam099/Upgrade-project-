@@ -7,7 +7,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { getPushKey, savePushSubscription, removePushSubscription } from "@/lib/push.functions";
 import { getFocusMusicEnabled, setFocusMusicEnabled } from "@/lib/focus-audio";
 import { applyThemePalette, getSavedPaletteId, THEME_PALETTES } from "@/lib/theme";
-import { NotificationTestFlow } from "./notification-test-flow";
 function keyBytes(k: string) {
   const b = atob(k.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (k.length % 4)) % 4));
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
@@ -80,7 +79,18 @@ export function Settings() {
         }
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not change reminders.");
+      const raw = e instanceof Error ? e.message : "";
+      const isInternal =
+        !raw ||
+        raw.includes("SUPABASE") ||
+        raw.includes("Lovable") ||
+        raw.includes("environment variable") ||
+        raw.includes("notification keys");
+      toast.error(
+        isInternal
+          ? "We are working on this — soon it will be solved. Please try again later."
+          : raw,
+      );
       if (v) return;
     }
     localStorage.setItem("upgrade-reminders", String(v));
@@ -119,7 +129,6 @@ export function Settings() {
               onCheckedChange={(v) => void enable(v)}
             />
           </div>
-          <NotificationTestFlow reminders={reminders} />
         </section>
         <section className="border-b border-border pb-7 mb-7">
           <div className="flex justify-between items-center gap-6">
